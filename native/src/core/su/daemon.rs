@@ -1,6 +1,6 @@
 use super::db::RootSettings;
-use crate::daemon::{AID_APP_START, AID_ROOT, AID_SHELL, MagiskD, to_app_id, to_user_id};
-use crate::db::{DbSettings, MultiuserMode, RootAccess};
+use crate::daemon::{AID_APP_START, AID_ROOT, MagiskD, to_app_id, to_user_id};
+use crate::db::{DbSettings, MultiuserMode};
 use crate::ffi::{SuPolicy, SuRequest, exec_root_shell};
 use crate::socket::IpcRead;
 use base::{LoggedResult, ResultExt, WriteExt, debug, error, exit_on_error, libc, warn};
@@ -30,7 +30,6 @@ impl Default for SuRequest {
 pub struct SuInfo {
     pub(super) uid: i32,
     pub(super) eval_uid: i32,
-    pub(super) mgr_pkg: String,
     pub(super) settings: RootSettings,
     cfg: DbSettings,
     timestamp: Instant,
@@ -41,7 +40,6 @@ impl Default for SuInfo {
         SuInfo {
             uid: -1,
             eval_uid: -1,
-            mgr_pkg: Default::default(),
             settings: Default::default(),
             cfg: Default::default(),
             timestamp: Instant::now(),
@@ -53,8 +51,7 @@ impl SuInfo {
     fn allow(uid: i32) -> SuInfo {
         let settings = RootSettings {
             policy: SuPolicy::Allow,
-            log: false,
-            notify: false,
+            ..Default::default()
         };
         SuInfo {
             uid,
@@ -64,14 +61,8 @@ impl SuInfo {
     }
 
     fn deny(uid: i32) -> SuInfo {
-        let settings = RootSettings {
-            policy: SuPolicy::Deny,
-            log: false,
-            notify: false,
-        };
         SuInfo {
             uid,
-            settings,
             ..Default::default()
         }
     }
@@ -183,7 +174,7 @@ impl MagiskD {
             let cfg = self.get_db_settings()?;
 
             // Check multiuser settings
-            let eval_uid = match cfg.multiuser_mode {
+            let mut eval_uid = match cfg.multiuser_mode {
                 MultiuserMode::OwnerOnly => {
                     if to_user_id(uid) != 0 {
                         return Ok(Arc::new(SuInfo::deny(uid)));
@@ -193,49 +184,35 @@ impl MagiskD {
                 MultiuserMode::OwnerManaged => to_app_id(uid),
                 _ => uid,
             };
+            if to_app_id(eval_uid) < AID_APP_START {
+                eval_uid = to_app_id(eval_uid);
+            }
 
             let mut settings = RootSettings::default();
             self.get_root_settings(eval_uid, &mut settings)?;
 
-            let (mut mgr_uid, mut mgr_pkg) = self.get_manager(to_user_id(eval_uid), true);
-            if mgr_pkg.is_empty() && to_app_id(eval_uid) < AID_APP_START {
+            let mut mgr_uid = self.get_manager_uid(to_user_id(eval_uid));
+            if mgr_uid < 0 && to_app_id(eval_uid) < AID_APP_START {
                 for user in self.get_users() {
-                    let (id, pkg) = self.get_manager(user, true);
-                    if !pkg.is_empty() {
-                        mgr_uid = id;
-                        mgr_pkg = pkg;
+                    mgr_uid = self.get_manager_uid(user);
+                    if mgr_uid >= 0 {
                         break;
                     }
                 }
             }
 
-            // If it's the manager, allow it silently
-            if to_app_id(uid) == to_app_id(mgr_uid) {
+            if mgr_uid < 0 {
+                settings.log = false;
+                settings.notify = false;
+            } else if to_app_id(uid) == to_app_id(mgr_uid) {
+                // If it's the manager, allow it silently
                 return Ok(Arc::new(SuInfo::allow(uid)));
             }
-
-            // Check su access settings
-            match cfg.root_access {
-                RootAccess::Disabled => {
-                    warn!("Root access is disabled!");
-                    return Ok(Arc::new(SuInfo::deny(uid)));
-                }
-                RootAccess::AdbOnly if uid != AID_SHELL => {
-                    warn!("Root access limited to ADB only!");
-                    return Ok(Arc::new(SuInfo::deny(uid)));
-                }
-                RootAccess::AppsOnly if uid == AID_SHELL => {
-                    warn!("Root access is disabled for ADB!");
-                    return Ok(Arc::new(SuInfo::deny(uid)));
-                }
-                _ => {}
-            };
 
             // Finally, the SuInfo
             Ok(Arc::new(SuInfo {
                 uid,
                 eval_uid,
-                mgr_pkg,
                 settings,
                 cfg,
                 timestamp: Instant::now(),

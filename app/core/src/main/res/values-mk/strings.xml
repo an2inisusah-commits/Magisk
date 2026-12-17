@@ -47,8 +47,6 @@
     <string name="install_inactive_slot">Инсталирај во неактивен слот (по ОТА)</string>
     <string name="install_inactive_slot_msg">Вашиот уред ќе биде ПРИНУДЕН да се подигне на тековниот неактивен слот по рестартирањето!\nОваа опција користете ја само откако OTA ажурирање е направено.\nПродолжи?</string>
     <string name="setup_title">Дополнителни подесувања</string>
-    <string name="select_patch_file">Избери и обнови ја датотеката</string>
-    <string name="patch_file_msg">Избери само image датотека (*.img) или ODIN tar датотека (*.tar)</string>
     <string name="reboot_delay_toast">Рестартирање за 5 секунди…</string>
 
     <!--Toasts, Dialogs-->
@@ -82,22 +80,8 @@
     <string name="settings_hosts_summary">Поддршка за несистемски хостови за Adblock апликации.</string>
     <string name="settings_hosts_toast">Додаден е модул за несистемски хостови</string>
 
-    <string name="settings_su_app_adb">Апликации и АДБ</string>
-    <string name="settings_su_app">Само апликации</string>
-    <string name="settings_su_adb">Само АДБ</string>
-    <string name="settings_su_disable">Оневозможено</string>
-
-
-
-
-
-
-    <string name="superuser_access">Пристап за супер-корисник</string>
-
 
     <string name="superuser_notification">Супер-корисник известување</string>
-    <string name="settings_su_reauth_title">Повторна автентикација по надградба</string>
-    <string name="settings_su_reauth_summary">Повторна автентикација за супер-корисник дозвола по надградбата на апликацијата</string>
 
     <string name="multiuser_mode">Режим на повеќе корисници</string>
     <string name="settings_owner_only">Само сопственикот на уредот</string>
